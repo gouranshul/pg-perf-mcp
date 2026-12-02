@@ -1,8 +1,8 @@
 {
   "name": "pg-perf",
   "displayName": "PostgreSQL Performance (read-only)",
-  "version": "0.1.0",
-  "description": "Read-only PostgreSQL performance diagnostics over MCP: slow queries, EXPLAIN summaries, index advice, table health, locks and slow database functions. Connects to a running pg-perf-mcp server.",
+  "version": "0.2.0",
+  "description": "Read-only PostgreSQL performance diagnostics over MCP: slow queries, EXPLAIN summaries, index advice, table health, locks and slow database functions. Runs the pg-perf-mcp server locally in Docker.",
   "author": {
     "name": "Anshul Gour",
     "url": "https://github.com/gouranshul"
@@ -14,26 +14,42 @@
   "privacyPolicyUrl": "https://github.com/gouranshul/pg-perf-mcp/blob/main/PRIVACY.md",
   "keywords": ["postgresql", "performance", "explain", "pg_stat_statements", "mcp", "read-only"],
   "userConfig": {
-    "mcp_url": {
+    "db_url": {
       "type": "string",
-      "title": "pg-perf-mcp endpoint",
-      "description": "URL of the running server's MCP endpoint",
-      "default": "http://localhost:8080/mcp"
+      "title": "Database JDBC URL",
+      "description": "JDBC URL of the database to diagnose. The server runs in Docker, so use host.docker.internal for a database on this machine, e.g. jdbc:postgresql://host.docker.internal:5432/mydb",
+      "required": true
     },
-    "api_key": {
+    "db_user": {
       "type": "string",
-      "title": "API key",
-      "description": "The value of MCP_API_KEY the server was started with",
+      "title": "Database user",
+      "description": "A read-only role with pg_read_all_stats (see docker/init.sql in the repository)",
+      "default": "mcp_readonly"
+    },
+    "db_password": {
+      "type": "string",
+      "title": "Database password",
+      "description": "Password of that role",
       "required": true,
       "sensitive": true
     }
   },
   "mcpServers": {
     "pg-perf": {
-      "type": "http",
-      "url": "${user_config.mcp_url}",
-      "headers": {
-        "Authorization": "Bearer ${user_config.api_key}"
+      "command": "docker",
+      "args": [
+        "run", "-i", "--rm",
+        "--add-host=host.docker.internal:host-gateway",
+        "-e", "PGPERF_DB_URL",
+        "-e", "PGPERF_DB_USER",
+        "-e", "PGPERF_DB_PASSWORD",
+        "ghcr.io/gouranshul/pg-perf-mcp:0.2.0",
+        "--spring.profiles.active=stdio"
+      ],
+      "env": {
+        "PGPERF_DB_URL": "${user_config.db_url}",
+        "PGPERF_DB_USER": "${user_config.db_user}",
+        "PGPERF_DB_PASSWORD": "${user_config.db_password}"
       }
     }
   }
