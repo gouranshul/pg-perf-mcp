@@ -114,6 +114,12 @@
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-failsafe-plugin</artifactId>
+				<configuration>
+					<systemPropertyVariables>
+						<!-- StdioTransportIT starts the packaged jar as a child process. -->
+						<pgperf.jar>${project.build.directory}/${project.build.finalName}.jar</pgperf.jar>
+					</systemPropertyVariables>
+				</configuration>
 				<executions>
 					<execution>
 						<goals>

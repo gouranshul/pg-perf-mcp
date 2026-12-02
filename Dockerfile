@@ -25,6 +25,9 @@ COPY --from=build /workspace/target/extracted/application/ ./
 USER 10001:10001
 EXPOSE 8080
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
+# Over stdio (docker run -i ... --spring.profiles.active=stdio) nothing listens on 8080 and the
+# client watches the process itself, so the check only probes the HTTP server.
 HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --retries=5 \
-  CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\r\n\r\n' >&3 && grep -q '\"UP\"' <&3"]
+  CMD ["bash", "-c", "tr '\\0' ' ' </proc/1/cmdline | grep -q 'profiles.active=stdio' && exit 0; exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\r\n\r\n' >&3 && grep -q '\"UP\"' <&3"]
+# Arguments after the image name are passed to the application, e.g. --spring.profiles.active=stdio.
 ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]

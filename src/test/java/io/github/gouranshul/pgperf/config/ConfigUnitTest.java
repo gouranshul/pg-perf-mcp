@@ -17,13 +17,18 @@ class ConfigUnitTest {
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"   "})
-    void missingApiKeyPreventsStartup(String key) {
-        assertThatThrownBy(() -> new Security(key)).hasMessageContaining("MCP_API_KEY");
+    void missingApiKeyPreventsHttpStartup(String key) {
+        assertThatThrownBy(() -> new Security(key).requireApiKey()).hasMessageContaining("MCP_API_KEY");
     }
 
     @Test
-    void shortApiKeyPreventsStartup() {
-        assertThatThrownBy(() -> new Security("short")).hasMessageContaining("at least 16");
+    void shortApiKeyPreventsHttpStartup() {
+        assertThatThrownBy(() -> new Security("short").requireApiKey()).hasMessageContaining("at least 16");
+    }
+
+    @Test
+    void validApiKeyIsReturned() {
+        assertThat(new Security("a-long-enough-key-0123").requireApiKey()).isEqualTo("a-long-enough-key-0123");
     }
 
     @Test
