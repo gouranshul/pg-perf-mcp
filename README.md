@@ -143,7 +143,7 @@ Either way, finish with [connecting your AI client](#connect-from-claude-code).
 **1. Pull the image** (public on GHCR, built for amd64 and arm64):
 
 ```bash
-docker pull ghcr.io/gouranshul/pg-perf-mcp:0.1.0
+docker pull ghcr.io/gouranshul/pg-perf-mcp:0.2.0
 ```
 
 **2. Prepare the database (once).** Create a read-only role like `mcp_readonly` (see
@@ -152,7 +152,10 @@ docker pull ghcr.io/gouranshul/pg-perf-mcp:0.1.0
 `explain_function` execute the query. For the function tools, also
 [enable function tracking](#enable-the-function-tools-optional).
 
-**3. Run it.** Put the settings in a file so secrets stay out of your shell history:
+**3. Run it.** Either let your AI client start it over stdio (simplest: no port and no API key, see
+[the plugin](#connect-from-claude-code) or [Claude Desktop](#connect-from-claude-desktop)), or run
+it as an HTTP server that several clients can share. For HTTP, put the settings in a file so
+secrets stay out of your shell history:
 
 ```bash
 cat > pg-perf.env <<'EOF'
@@ -164,7 +167,7 @@ EOF
 ```
 
 ```bash
-docker run --rm --env-file pg-perf.env -p 127.0.0.1:8080:8080 ghcr.io/gouranshul/pg-perf-mcp:0.1.0
+docker run --rm --env-file pg-perf.env -p 127.0.0.1:8080:8080 ghcr.io/gouranshul/pg-perf-mcp:0.2.0
 ```
 
 `host.docker.internal` reaches a database on your machine (Docker Desktop; on Linux add
@@ -204,8 +207,9 @@ $env:MCP_API_KEY = "<your MCP_API_KEY>"
 claude mcp add --transport http pg-perf http://localhost:8080/mcp --header "Authorization: Bearer $env:MCP_API_KEY"
 ```
 
-Or install it as a Claude Code plugin. Claude Code asks for the endpoint (default
-`http://localhost:8080/mcp`) and your `MCP_API_KEY`, which it keeps in secure storage:
+Or install the Claude Code plugin, which needs only Docker: it starts the server itself with
+`docker run -i` over stdio, so there is no port and no API key. Claude Code asks for the database
+JDBC URL, user and password, and keeps the password in secure storage:
 
 ```text
 /plugin install pg-perf --marketplace gouranshul/pg-perf-mcp
@@ -214,21 +218,38 @@ Or install it as a Claude Code plugin. Claude Code asks for the endpoint (defaul
 On Claude Code versions before 2.1.275, add the marketplace first:
 `/plugin marketplace add gouranshul/pg-perf-mcp`, then `/plugin install pg-perf@pg-perf-mcp`.
 
+Without the plugin, the same stdio setup is one command (the values go into Claude Code's config,
+not onto the `docker` command line):
+
+```bash
+claude mcp add pg-perf \
+  -e PGPERF_DB_URL=jdbc:postgresql://host.docker.internal:5432/mydb \
+  -e PGPERF_DB_USER=mcp_readonly -e PGPERF_DB_PASSWORD='<the role password>' \
+  -- docker run -i --rm --add-host=host.docker.internal:host-gateway \
+     -e PGPERF_DB_URL -e PGPERF_DB_USER -e PGPERF_DB_PASSWORD \
+     ghcr.io/gouranshul/pg-perf-mcp:0.2.0 --spring.profiles.active=stdio
+```
+
 Then ask: *"Use pg-perf to find out why the shop database is slow"*, or run the
 `diagnose_slow_database` prompt.
 
 ### Connect from Claude Desktop
 
-Claude Desktop launches stdio servers, so use the `mcp-remote` bridge
-(`claude_desktop_config.json`):
+Claude Desktop starts the server itself over stdio (`claude_desktop_config.json`):
 
 ```json
 {
   "mcpServers": {
     "pg-perf": {
-      "command": "npx",
-      "args": ["-y", "mcp-remote", "http://localhost:8080/mcp", "--header", "Authorization:${AUTH_HEADER}"],
-      "env": { "AUTH_HEADER": "Bearer <your MCP_API_KEY>" }
+      "command": "docker",
+      "args": ["run", "-i", "--rm", "--add-host=host.docker.internal:host-gateway",
+               "-e", "PGPERF_DB_URL", "-e", "PGPERF_DB_USER", "-e", "PGPERF_DB_PASSWORD",
+               "ghcr.io/gouranshul/pg-perf-mcp:0.2.0", "--spring.profiles.active=stdio"],
+      "env": {
+        "PGPERF_DB_URL": "jdbc:postgresql://host.docker.internal:5432/mydb",
+        "PGPERF_DB_USER": "mcp_readonly",
+        "PGPERF_DB_PASSWORD": "<the role password>"
+      }
     }
   }
 }
@@ -289,7 +310,8 @@ Without these, `explain_function` still reports what it can and says in `notes` 
 
 | Variable / property | Default | Purpose |
 |---------------------|---------|---------|
-| `MCP_API_KEY` | _(required)_ | Bearer token clients must send; at least 16 characters. The server will not start without it. |
+| `MCP_API_KEY` | _(required for HTTP)_ | Bearer token clients must send; at least 16 characters. The HTTP server will not start without it. Not used over stdio. |
+| `--spring.profiles.active=stdio` | _(off: HTTP)_ | Speak MCP over stdin/stdout instead of HTTP: no web server, no port, logs on stderr |
 | `PGPERF_DB_URL` | `jdbc:postgresql://localhost:5432/shop` | JDBC URL |
 | `PGPERF_DB_USER` / `PGPERF_DB_PASSWORD` | `mcp_readonly` / _(empty)_ | Database credentials (use a read-only role) |
 | `pgperf.query.statement-timeout` | `5s` | Per-call `statement_timeout` and `lock_timeout` |
@@ -310,8 +332,10 @@ Metrics are at `/actuator/prometheus` (requires the API key).
 ```
 
 This runs unit tests, Testcontainers integration tests against PostgreSQL 18 (same image, init
-scripts and read-only role as compose; needs Docker), an end-to-end test with the MCP Java SDK
-client over HTTP, and a JaCoCo gate (80% lines on the `guard` and `analysis` packages).
+scripts and read-only role as compose; needs Docker), end-to-end tests with the MCP Java SDK
+client over HTTP and over stdio (the packaged jar as a child process, with a check that stdout
+carries nothing but protocol messages), and a JaCoCo gate (80% lines on the `guard` and
+`analysis` packages).
 
 ## Design decisions
 
@@ -321,6 +345,7 @@ client over HTTP, and a JaCoCo gate (80% lines on the `guard` and `analysis` pac
 - [0004: Suggest indexes, never execute them](docs/adr/0004-suggest-never-execute-indexes.md)
 - [0005: Platform versions and API differences](docs/adr/0005-platform-versions-and-api-notes.md)
 - [0006: Looking inside database functions](docs/adr/0006-looking-inside-database-functions.md)
+- [0007: stdio transport alongside HTTP](docs/adr/0007-stdio-transport.md)
 
 ## Roadmap
 
