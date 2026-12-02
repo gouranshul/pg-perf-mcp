@@ -1,0 +1,12 @@
+# MCP over stdio: start with --spring.profiles.active=stdio. The client launches this process and
+# exchanges JSON-RPC over its stdin/stdout, so stdout must carry protocol messages only: no web
+# server, no banner, and every log line goes to stderr (see logback-spring.xml). Nothing listens on
+# a port, so no API key is needed.
+spring:
+  main:
+    web-application-type: none
+    banner-mode: "off"
+  ai:
+    mcp:
+      server:
+        stdio: true

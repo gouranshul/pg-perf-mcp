@@ -34,13 +34,15 @@ public record PgPerfProperties(@DefaultValue Guard guard, @DefaultValue Query qu
 
     /**
      * @param apiKey shared secret clients send as {@code Authorization: Bearer <apiKey>}
-     *               (env {@code MCP_API_KEY}); the server refuses to start without one
+     *               (env {@code MCP_API_KEY}). The HTTP server refuses to start without one; over
+     *               stdio there is no endpoint to protect, so it is not needed.
      */
     public record Security(String apiKey) {
 
         static final int MIN_API_KEY_LENGTH = 16;
 
-        public Security {
+        /** The key, or an exception explaining what is wrong with it. Called when HTTP starts. */
+        public String requireApiKey() {
             if (apiKey == null || apiKey.isBlank()) {
                 throw new IllegalArgumentException(
                         "pgperf.security.api-key is not set. Set the MCP_API_KEY environment variable.");
@@ -49,6 +51,7 @@ public record PgPerfProperties(@DefaultValue Guard guard, @DefaultValue Query qu
                 throw new IllegalArgumentException(
                         "MCP_API_KEY must be at least " + MIN_API_KEY_LENGTH + " characters long.");
             }
+            return apiKey;
         }
 
         @Override

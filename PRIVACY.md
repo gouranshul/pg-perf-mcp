@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: 2026-10-16
+Last updated: 2026-12-02
 
 This policy covers pg-perf-mcp, the open-source MCP server in this repository, and the `pg-perf`
 Claude Code plugin in [`plugins/pg-perf`](plugins/pg-perf). Both are self-hosted. The author does
@@ -8,12 +8,13 @@ not operate any service for them and does not receive, collect, store or sell an
 
 ## The plugin
 
-The plugin contains no code. It only tells Claude Code how to reach a pg-perf-mcp server that you
-run yourself. It asks you for two values, the server's endpoint URL and its API key, and Claude
-Code keeps them on your machine (the key in secure storage). Claude Code then connects only to the
-endpoint you entered, sends the API key in the `Authorization` header, and sends the tool calls
-Claude makes. The plugin does not read credentials from your environment and sends nothing to any
-other destination.
+The plugin contains no code. It tells Claude Code to start the published pg-perf-mcp image on your
+machine with Docker (`docker run -i --rm`) and to talk to it over stdio. It asks you for three
+values, the database JDBC URL, user and password, and Claude Code keeps them on your machine (the
+password in secure storage). Claude Code passes them to the container as environment variables and
+sends the server the tool calls Claude makes. The server connects only to the database you entered.
+The plugin does not read credentials from your environment and sends nothing to any other
+destination. Docker downloads the image from GitHub's container registry (ghcr.io) the first time.
 
 ## The server
 

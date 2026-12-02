@@ -8,11 +8,53 @@
     "source": "github"
   },
   "websiteUrl": "https://github.com/gouranshul/pg-perf-mcp#readme",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/gouranshul/pg-perf-mcp:0.1.0",
+      "identifier": "ghcr.io/gouranshul/pg-perf-mcp:0.2.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--add-host",
+          "value": "host.docker.internal:host-gateway",
+          "description": "Lets the container reach a database on this machine as host.docker.internal"
+        }
+      ],
+      "packageArguments": [
+        {
+          "type": "named",
+          "name": "--spring.profiles.active",
+          "value": "stdio",
+          "description": "Speak MCP over stdin/stdout instead of starting the HTTP server"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "PGPERF_DB_URL",
+          "description": "JDBC URL of the database to diagnose. From inside the container, use host.docker.internal for a database on your machine, e.g. jdbc:postgresql://host.docker.internal:5432/mydb",
+          "isRequired": true
+        },
+        {
+          "name": "PGPERF_DB_USER",
+          "description": "A read-only role with pg_read_all_stats and pg_monitor (see docker/init.sql)",
+          "default": "mcp_readonly",
+          "isRequired": true
+        },
+        {
+          "name": "PGPERF_DB_PASSWORD",
+          "description": "Password of that role",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    },
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/gouranshul/pg-perf-mcp:0.2.0",
       "transport": {
         "type": "streamable-http",
         "url": "http://localhost:8080/mcp",
